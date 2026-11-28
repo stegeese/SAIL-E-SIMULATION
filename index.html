@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAIL-E – Assembly</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1f5;--fg:#14202e;--mut:#5a6b7d;--card:#fff;--ln:#c6cfd9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e141b;--fg:#e6edf5;--mut:#9fb0c2;--card:#151d27;--ln:#2a3846}}
+:root[data-theme="dark"]{--bg:#0e141b;--fg:#e6edf5;--mut:#9fb0c2;--card:#151d27;--ln:#2a3846}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{max-width:1200px;margin:0 auto;padding:12px}
+h1{font-size:18px;margin:2px 0}p{margin:0 0 8px;color:var(--mut);font-size:12px}
+.row{display:flex;gap:10px;align-items:stretch}
+#st{position:relative;flex:1;aspect-ratio:16/10;min-height:340px;border-radius:8px;overflow:hidden;background:linear-gradient(#ffffff 0%,#e9eff6 55%,#c9d7e6 100%);touch-action:none;cursor:grab;border:1px solid var(--ln)}
+canvas.m{display:block;width:100%;height:100%}
+#tri{position:absolute;left:8px;bottom:8px;width:70px;height:70px;pointer-events:none}
+#tree{width:210px;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px;font-size:12px;max-height:620px;overflow:auto}
+#tree b{display:block;margin-bottom:6px;font-size:12px}#tree label{display:flex;gap:6px;padding:2px 0;cursor:pointer}
+.lb{position:absolute;pointer-events:none;font:600 11px system-ui,sans-serif;color:#10243a;background:rgba(255,255,255,.94);border:1px solid #2c4a73;border-radius:3px;padding:2px 6px;white-space:nowrap;transform:translate(10px,-50%)}
+.lb:before{content:"";position:absolute;left:-12px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#e8590c}
+.bar{display:flex;gap:6px;margin:8px 0 0;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mut)}
+button{font:inherit;font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--ln);background:var(--card);color:var(--fg);cursor:pointer}
+button.on{background:#2c4a73;color:#fff;border-color:#2c4a73}
+input[type=range]{width:140px}
+#st:focus{outline:2px solid #2c4a73;outline-offset:-2px}
+#hud{position:absolute;right:8px;top:8px;background:rgba(255,255,255,.92);color:#10243a;font:600 12px ui-monospace,Menlo,Consolas,monospace;padding:6px 10px;border-radius:6px;pointer-events:none;line-height:1.55}
+#hud .f{color:#c0392b}
+#help{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);background:rgba(11,18,22,.74);color:#e8eae5;font:12px system-ui,sans-serif;padding:5px 12px;border-radius:999px;pointer-events:none;text-align:center;max-width:78%}
+#dp{position:absolute;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,40px);grid-auto-rows:40px;gap:4px}
+#dp button{padding:0;font-size:16px;opacity:.9;touch-action:none}
+@media (pointer:fine){#dp{display:none}}
+@media(max-width:760px){.row{flex-direction:column}#tree{width:auto;max-height:200px}}
+</style></head><body><div class="w">
+<h1>SAIL-E – Autonomous Water-Surface Cleaner · Assembly</h1>
+<p>Drag to rotate · scroll / pinch to zoom · use Explode and the part tree to inspect the assembly</p>
+<div class="row"><div id="st" tabindex="0"><canvas id="tri" width="140" height="140"></canvas><div id="hud"></div><div id="help">Click the viewer, then drive with W A S D / arrow keys · click the water to drop litter</div><div id="dp"><span></span><button data-k="f">▲</button><span></span><button data-k="l">◀</button><button data-k="b">▼</button><button data-k="r">▶</button></div></div><div id="tree"><b>Assembly tree</b></div></div>
+<div class="bar"><span>View:</span><button data-v="iso">Isometric</button><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="rear">Rear</button>
+<span style="margin-left:8px">Explode</span><input id="ex" type="range" min="0" max="100" value="0">
+<button id="xr">X-ray hub</button><button id="tl">Labels</button><button id="tw" class="on">Water</button><button id="ta" class="on">Rotate</button><span style="margin-left:8px">Simulation</span><button id="at">+ Add litter</button><button id="cb" class="on">Conveyor</button><button id="eb">Empty bin</button><button id="ch">Chase cam</button><button id="rb">Reset boat</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const PI=Math.PI,el=document.getElementById("st");
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.domElement.className="m";el.insertBefore(R.domElement,el.firstChild);
+const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.1,200),root=new THREE.Group();S.add(root);
+S.add(new THREE.HemisphereLight(0xffffff,0x8a9bb0,1));
+const d1=new THREE.DirectionalLight(0xffffff,.9);d1.position.set(6,12,8);S.add(d1);
+const d2=new THREE.DirectionalLight(0xcfe0f5,.45);d2.position.set(-8,5,-6);S.add(d2);
+const EL=new THREE.LineBasicMaterial({color:0x0a0f14});
+const M=(c,o)=>new THREE.MeshPhysicalMaterial(Object.assign({color:c,roughness:.35,metalness:.1,clearcoat:.5,clearcoatRoughness:.25},o||{}));
+const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),C=(r,l,s)=>new THREE.CylinderGeometry(r,r,l,s||32);
+function RB(w,h,d,r){const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+ const g=new THREE.ExtrudeGeometry(s,{depth:d-.1,bevelEnabled:true,bevelThickness:.05,bevelSize:.05,bevelSegments:3,curveSegments:6});g.center();return g}
+let P=root;
+function A(geo,mat,x,y,z,rx,ry,rz,edge){const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);m.rotation.set(rx||0,ry||0,rz||0);P.add(m);
+ if(edge!==false)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,35),EL));return m}
+const gs=[];
+function G(name,off,an){const g=new THREE.Group();root.add(g);P=g;gs.push({name,g,off:new THREE.Vector3(off[0],off[1],off[2]),an:new THREE.Vector3(an[0],an[1],an[2])});return g}
+const wht=M(0xf4f6f8),shellM=M(0xf4f6f8),blu=M(0x2c4a73),navy=M(0x13263a),gr=M(0x3a4350,{roughness:.5}),alu=M(0xb4bdc8,{metalness:.6,roughness:.35}),blk=M(0x1b1d22,{roughness:.6,clearcoat:0}),slate=M(0x5b6b82),ds=M(0xffffff,{side:THREE.DoubleSide});
+function logo(){const c=document.createElement("canvas");c.width=512;c.height=128;const g=c.getContext("2d");g.font="bold 86px Arial,sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#2c4a73";g.fillText("SAIL-E",256,68);g.fillStyle="#13263a";g.fillRect(40,118,432,5);return new THREE.CanvasTexture(c)}
+const LM=new THREE.MeshBasicMaterial({map:logo(),transparent:true});
+const lg=(w,h,x,y,z,ry)=>A(new THREE.PlaneGeometry(w,h),LM,x,y,z,0,ry,0,false);
+function wire(pts,c,r){const cu=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2])));A(new THREE.TubeGeometry(cu,24,r||.018,6),M(c,{clearcoat:0}),0,0,0,0,0,0,false)}
+function net(w,h,nx,ny){const p=[];for(let i=0;i<=nx;i++)p.push(-w/2+i*w/nx,-h/2,0,-w/2+i*w/nx,h/2,0);for(let j=0;j<=ny;j++)p.push(-w/2,-h/2+j*h/ny,0,w/2,-h/2+j*h/ny,0);const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));return new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x56667a}))}
+
+// ---- hulls
+[-1,1].forEach(s=>{G(s<0?"Port hull":"Starboard hull",[0,-1.4,s*.6],[-.25,.2,s*1.9]);
+ A(C(.6,8.5,48),wht,-.25,.2,s*1.9,0,0,PI/2);
+ A(new THREE.SphereGeometry(.6,40,24),wht,4.0,.2,s*1.9).scale.set(1.5,1,1);
+ A(new THREE.SphereGeometry(.6,32,16),wht,-4.5,.2,s*1.9);
+ [3.2,-3.4].forEach(x=>A(C(.606,.14,48),blu,x,.2,s*1.9,0,0,PI/2));
+ A(C(.612,.08,48),gr,4.0,.2,s*1.9,0,0,PI/2);
+ A(C(.2,.04,24),gr,1.2,.81,s*1.9);                      // inspection hatch
+ A(B(.4,.05,.12),alu,-4.0,.83,s*1.9);A(B(.1,.1,.1),alu,-3.9,.88,s*1.9);A(B(.1,.1,.1),alu,-4.1,.88,s*1.9);});
+// ---- deck
+G("Deck & frame",[0,0,0],[.2,1,0]);
+A(RB(2.9,.18,3.3,.07),wht,-.65,.98,0);[-1,1].forEach(s=>A(RB(1.45,.18,.55,.05),wht,1.575,.98,s*1.375));
+A(RB(.5,.22,3.8,.06),blu,4.4,.95,0);A(RB(.4,.24,3.8,.06),blu,-2.0,.78,0);A(RB(.4,.24,3.8,.06),blu,-4.3,.9,0);
+for(let x=-1.6;x<=2.2;x+=.5)[-1,1].forEach(s=>A(C(.035,.04,6),alu,x,1.12,s*1.5,0,0,0,false));
+// ---- hub tray + internals
+G("Hub tray & electronics",[0,.55,0],[-.6,1.4,0]);
+A(RB(2.7,.1,2.1,.04),gr,-.6,1.2,0);
+A(B(.9,.35,.55),navy,-1.25,1.5,.45);A(B(.5,.01,.2),M(0xf5c518),-1.25,1.69,.45,0,0,0,false);
+A(B(1.2,.04,.9),M(0x1f8a4c),-.45,1.44,-.4);
+[[-1,-.8],[.1,-.8],[-1,0],[.1,0]].forEach(p=>A(C(.035,.14,10),alu,p[0],1.36,p[1]));
+A(B(.5,.03,.3),M(0x1f4fa8),-.7,1.49,-.4);A(B(.2,.03,.2),alu,-.7,1.52,-.4);
+[-.6,-.2].forEach(z=>A(B(.22,.05,.22),blk,-.2,1.49,z));
+[[-.95,-.7],[-.95,-.1],[0,-.4]].forEach(p=>A(C(.05,.1,16),alu,p[0],1.51,p[1]));
+[-.55,-.15].forEach(z=>{A(B(.35,.1,.2),M(0x2a6fd6),.4,1.38,z);A(C(.07,.08,16),alu,.4,1.45,z)});
+A(B(.4,.12,.35),M(0xc62828),.35,1.37,.45);A(B(.3,.1,.2),alu,.35,1.46,.45);
+wire([[-1,1.62,.3],[-.9,1.75,0],[-.7,1.55,-.2]],0xd62828);wire([[-1.05,1.55,.3],[-.95,1.65,.05],[-.75,1.5,-.25]],0x111111);
+wire([[-.1,1.5,-.4],[-.1,1.62,.3],[-.1,1.5,.96]],0xf5c518);wire([[-.5,1.5,-.2],[-.5,1.6,.4],[-.5,1.46,.96]],0x2a6fd6);wire([[.35,1.42,.45],[.4,1.6,.7],[-.9,1.46,.96]],0x2fa36b);
+// ---- enclosure shell
+G("IP67 enclosure",[0,1.9,0],[-.6,1.85,0]);
+A(RB(2.8,1.05,2.1,.14),shellM,-.6,1.85,0);
+A(B(2.86,.06,2.16),blu,-.6,1.55,0);
+[-.9,-.5,-.1].forEach(x=>A(C(.07,.12,16),blk,x,1.42,1.1,PI/2));
+[-1.5,.3].forEach(x=>A(B(.12,.15,.1),blu,x,2.3,1.07));
+A(B(.8,.05,.05),M(0x5ee6a8,{emissive:0x5ee6a8,emissiveIntensity:.9}),-.6,2.0,1.1,0,0,0,false);
+// ---- solar
+G("Solar module",[0,3.8,0],[-.6,2.55,0]);
+const sp=new THREE.Group();sp.position.set(-.6,2.6,0);sp.rotation.z=-.08;P.add(sp);P=sp;
+A(RB(2.7,.1,2.0,.04),alu,0,0,0);
+A(B(2.5,.04,1.8),M(0x12285a,{metalness:.5,roughness:.15}),0,.11,0,0,0,0,false);
+const gp=[];for(let i=-5;i<=5;i++)gp.push(i*.25,.14,-.9,i*.25,.14,.9);for(let j=-3;j<=3;j++)gp.push(-1.25,.14,j*.3,1.25,.14,j*.3);
+const gg=new THREE.BufferGeometry();gg.setAttribute("position",new THREE.Float32BufferAttribute(gp,3));sp.add(new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:0x7fa6e0})));
+// ---- bin
+G("Collection bin",[0,1.6,0],[1.55,.7,0]);
+A(B(1.3,.85,2.0),M(0xdde8f0,{transparent:true,opacity:.2,depthWrite:false}),1.55,.725,0);
+[-1,1].forEach(s=>{A(B(1.4,.06,.06),alu,1.55,1.15,s*1.0);A(B(.06,.06,2.1),alu,1.55+s*.7,1.15,0)});
+[[-.65,-1],[-.65,1],[.65,-1],[.65,1]].forEach(p=>A(C(.03,.85,10),alu,1.55+p[0],.725,p[1]));
+[-1,1].forEach(s=>{const a=net(1.3,.85,13,8);a.position.set(1.55,.725,s*1.0);P.add(a);const b=net(2.0,.85,20,8);b.rotation.y=PI/2;b.position.set(1.55+s*.65,.725,0);P.add(b)});
+{const bt=net(1.3,2.0,13,20);bt.rotation.x=PI/2;bt.position.set(1.55,.3,0);P.add(bt)}
+G("Ultrasonic sensor",[0,2.6,0],[1.45,1.9,0]);
+[-1,1].forEach(s=>A(C(.03,.8,10),alu,1.0,1.55,s*.95));
+A(B(.05,.05,1.95),alu,1.0,1.95,0);A(B(.5,.05,.05),alu,1.25,1.95,0);
+A(RB(.5,.1,.28,.04),navy,1.5,1.9,0);[-1,1].forEach(s=>A(C(.08,.1,24),alu,1.5,1.82,s*.1));
+// ---- conveyor
+G("Conveyor & funnel",[2.6,1.4,0],[3.3,.6,0]);
+const cv=new THREE.Group();cv.position.set(3.265,.58,0);cv.rotation.z=-.384;P.add(cv);const pp=P;P=cv;
+A(B(3.1,.06,1.7),blk);const cleats=[];for(let i=-5;i<=5;i++)cleats.push(A(B(.05,.14,1.7),blu,i*.28,.09,0));
+[-1,1].forEach(s=>{A(RB(3.2,.42,.09,.05),wht,0,.14,s*.92);A(RB(.55,.45,.3,.08),blu,-1.35,.2,s*1.1);A(C(.2,.05,12),gr,1.4,0,s*1.0,PI/2,0,0)});
+[-1.55,1.55].forEach(x=>A(C(.1,1.75,20),alu,x,0,0,PI/2,0,0));
+const sc=new THREE.Group();sc.position.set(1.55,0,0);sc.rotation.z=-.2;cv.add(sc);P=sc;
+A(RB(.5,.06,1.7,.03),blu,.25,-.02,0);[-1,1].forEach(s=>A(RB(.45,.2,.06,.02),wht,.25,.1,s*.88));
+P=pp;[-1,1].forEach(s=>A(RB(1.7,.55,.07,.03),wht,4.85,.3,s*1.12,0,-s*.2,0));
+// ---- sensors
+[-1,1].forEach(s=>{G(s<0?"pH sensor (port bow)":"Turbidity sensor (stbd bow)",[0,1.5,s*2.2],[4.3,.9,s*2.3]);
+ A(RB(.5,.1,.5,.04),wht,4.3,.82,s*1.9);A(RB(.5,.1,.8,.03),wht,4.3,.88,s*2.25);
+ [[-.15,-.15],[.15,-.15],[-.15,.15],[.15,.15]].forEach(p=>A(C(.025,.03,6),alu,4.3+p[0],.89,s*1.9+p[1],0,0,0,false));
+ A(RB(.4,.3,.4,.08),navy,4.3,1.08,s*2.55);A(C(.05,.12,16),blk,4.3,1.3,s*2.55);
+ A(C(.065,.9,20),s<0?M(0xdbeef9,{transparent:true,opacity:.75}):blk,4.3,.45,s*2.55);
+ A(C(.075,.07,20),s<0?M(0x3d6db5):M(0x9aa7b8),4.3,.72,s*2.55);
+ if(s<0)A(new THREE.SphereGeometry(.08,16,12),M(0xdbeef9,{transparent:true,opacity:.8}),4.3,.0,s*2.55,0,0,0,false);
+ else{A(B(.14,.14,.22),blk,4.3,.04,s*2.55);[-1,1].forEach(t=>A(C(.03,.02,12),M(0xcfe6ff),4.3+t*.075,.04,s*2.55,0,0,PI/2,false))}});
+// ---- waterwheel
+G("Waterwheel generator",[0,3.1,0],[-3.2,.5,0]);
+const ww=new THREE.Group();ww.position.set(-3.2,.5,0);P.add(ww);const pg=P;P=ww;
+A(C(.22,2.1,24),alu,0,0,0,PI/2,0,0);[-1,1].forEach(s=>{A(C(.9,.06,48),blu,0,0,s*.8,PI/2,0,0);A(C(.27,.05,12),gr,0,0,s*.88,PI/2,0,0)});
+for(let i=0;i<10;i++){const a=i*PI/5;A(B(.6,.07,1.6),slate,Math.cos(a)*.6,Math.sin(a)*.6,0,0,0,a)}
+P=pg;A(new THREE.CylinderGeometry(1.05,1.05,1.7,40,1,true,PI/2,PI),ds,-3.2,.5,0,PI/2,0,0);
+[-1,1].forEach(s=>A(B(.3,.3,.16),alu,-3.2,.5,s*.98));A(C(.16,.2,24),navy,-3.2,.5,1.18,PI/2,0,0);
+// ---- propeller
+G("Ducted main propeller",[-3.2,-.8,0],[-4.9,.3,0]);
+A(RB(.2,.3,2.6,.05),blu,-4.3,.9,0);[-1,1].forEach(s=>A(RB(.12,.5,.12,.03),wht,-4.3,.78,s*.3));
+const tg=new THREE.Group();tg.position.set(-4.3,.55,0);tg.rotation.z=.5;P.add(tg);P=tg;
+A(C(.2,.9,32),M(0x44505e,{metalness:.5}),-.45,0,0,0,0,PI/2);
+A(new THREE.CylinderGeometry(.42,.42,.55,40,1,true),ds,-1.02,0,0,0,0,PI/2);
+[-1.29,-.75].forEach(x=>A(new THREE.TorusGeometry(.42,.04,10,40),blu,x,0,0,0,PI/2,0));
+for(let i=0;i<4;i++){const a=i*PI/2;A(B(.3,.02,.05),gr,-.7,Math.cos(a)*.22,Math.sin(a)*.22,a,0,0,false)}
+const pr=new THREE.Group();pr.position.set(-1.02,0,0);P.add(pr);P=pr;
+A(new THREE.SphereGeometry(.1,16,12),alu,0,0,0,0,0,0,false);
+for(let i=0;i<4;i++){const g=new THREE.Group();g.rotation.x=i*PI/2;pr.add(g);P=g;A(B(.05,.3,.14),M(0xd4a017,{metalness:.7}),0,.2,0,.45,0,0);P=pr}
+P=root;
+// ---- water + tracer lines
+const wm=new THREE.Mesh(new THREE.PlaneGeometry(160,160),new THREE.MeshBasicMaterial({color:0x3b6e96,transparent:true,opacity:.4,depthWrite:false}));wm.rotation.x=-PI/2;wm.position.y=.1;S.add(wm);
+const trace=gs.map(o=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(6,3));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0x111111,dashSize:.18,gapSize:.12}));l.frustumCulled=false;root.add(l);return l});
+// ---- tree + labels
+const tree=document.getElementById("tree");
+gs.forEach(o=>{const l=document.createElement("label");l.innerHTML='<input type="checkbox" checked> '+o.name;l.firstChild.onchange=e=>{o.g.visible=e.target.checked};tree.appendChild(l)});
+const LB=[["Port hull",0,-.1,.9,-1.9],["Starboard hull",1,-.1,.9,1.9],["IP67 enclosure",5,-1.9,2.3,1.0],["Solar module",6,-.6,2.8,.9],["Collection bin",7,1.5,2.3,.8],["Ultrasonic sensor",8,1.5,2.55,0],["Conveyor & funnel",9,3.7,1.3,.9],["pH sensor",10,4.3,1.4,-2.55],["Turbidity sensor",11,4.3,1.4,2.55],["Waterwheel",12,-3.1,1.2,1.0],["Ducted propeller",13,-5.2,.8,0],["Electronics",4,-.6,1.9,-.5]];
+// group index map by name
+const gi=n=>gs.findIndex(o=>o.name.startsWith(n));
+const lbs=[["Port hull","Port hull",-3.4,.9,-1.9],["Starboard hull","Starboard hull",3,.9,1.9],["IP67 enclosure","IP67",-1.9,2.3,1.0],["Solar module","Solar",-.6,2.8,.9],["Collection bin","Collection",1.55,1.2,1.0],["Ultrasonic sensor","Ultrasonic",1.5,2.2,0],["Conveyor & funnel","Conveyor",3.3,.9,.9],["pH sensor","pH",4.3,1.4,-2.55],["Turbidity sensor","Turbidity",4.3,1.4,2.55],["Waterwheel","Waterwheel",-3.2,1.7,1.0],["Ducted propeller","Ducted",-5.2,.8,0],["Electronics","Hub tray",-.9,1.7,-.5]].map(l=>{const d=document.createElement("div");d.className="lb";d.textContent=l[0];el.appendChild(d);return{d,gi:gi(l[1]),p:new THREE.Vector3(l[2],l[3],l[4])}});
+// ---- controls
+let showL=false,auto=true,e=0,eT=0;const T=new THREE.Vector3(-.2,1.1,0),V={iso:[.7,1.12],top:[-PI/2,.03],front:[0,1.45],side:[PI/2,1.45],rear:[PI,1.45]};
+let v={th:.7,ph:1.12,di:21},lx=0,ly=0,pinch=0;const pts=new Map(),ta=document.getElementById("ta");
+const stop=()=>{auto=false;ta.classList.remove("on")};
+el.addEventListener("pointerdown",ev=>{el.setPointerCapture(ev.pointerId);pts.set(ev.pointerId,[ev.clientX,ev.clientY]);lx=ev.clientX;ly=ev.clientY;stop()});
+el.addEventListener("pointermove",ev=>{if(!pts.has(ev.pointerId))return;pts.set(ev.pointerId,[ev.clientX,ev.clientY]);
+ if(pts.size==2){const a=[...pts.values()],dd=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch)v.di=Math.max(8,Math.min(40,v.di*pinch/dd));pinch=dd;return}
+ v.th-=(ev.clientX-lx)*.008;v.ph=Math.max(.03,Math.min(1.55,v.ph-(ev.clientY-ly)*.006));lx=ev.clientX;ly=ev.clientY});
+const up=ev=>{pts.delete(ev.pointerId);pinch=0};el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
+el.addEventListener("wheel",ev=>{ev.preventDefault();v.di=Math.max(8,Math.min(40,v.di*(1+ev.deltaY*.001)))},{passive:false});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{stop();const t=V[b.dataset.v];v.th=t[0];v.ph=t[1]});
+document.getElementById("ex").oninput=ev=>{eT=ev.target.value/100};
+const tg2=(id,f)=>{const b=document.getElementById(id);b.onclick=()=>{b.classList.toggle("on");f(b.classList.contains("on"))}};
+tg2("xr",on=>{shellM.transparent=on;shellM.opacity=on?.13:1;shellM.depthWrite=!on;shellM.needsUpdate=true});
+tg2("tl",on=>{showL=on});tg2("tw",on=>{wm.visible=on});tg2("ta",on=>{auto=on});
+function rz(){const w=el.clientWidth,h=el.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener("resize",rz);rz();
+
+// ================= SIMULATION: driving + litter + working conveyor =================
+const bg=gs[gi("Collection bin")].g,hud=document.getElementById("hud");
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const keys={},kmap={w:"f",arrowup:"f",s:"b",arrowdown:"b",a:"l",arrowleft:"l",d:"r",arrowright:"r"};
+let vel=0,psi=0,conv=true,chase=false,belt=0,simT=0,collected=0,binCount=0,full=false,hz=0,lastT=performance.now();
+const CAP=36,BS=1.1,tr=[],hMap={},v1=new THREE.Vector3(),v2=new THREE.Vector3(),cur={x:.12,z:.05};
+const grid=(()=>{const p=[],N=30,st=3;for(let i=-N;i<=N;i++)p.push(i*st,0,-N*st,i*st,0,N*st,-N*st,0,i*st,N*st,0,i*st);const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));const l=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.2}));l.position.y=.115;S.add(l);return l})();
+// litter factory
+const gBo=C(.07,.34,14),gCp=C(.04,.05,10),gCn=C(.06,.15,14),gCu=new THREE.CylinderGeometry(.085,.058,.13,14),gWr=B(.28,.012,.19),gBg=new THREE.SphereGeometry(.17,12,8);
+function mkTrash(){
+ const g=new THREE.Group(),r=Math.random();let rr=.07;
+ const add=(geo,mat,x,y,z,rx,ry,rz,edge)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);g.add(m);if(edge)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,35),EL));return m};
+ if(r<.3){add(gBo,M(pick([0x7ec8e3,0x8fd9b6,0xdfe9ef]),{transparent:true,opacity:.8,roughness:.15}),0,0,0,0,0,PI/2,true);add(gCp,M(pick([0xffffff,0x2c4a73,0xf0a030])),.2,0,0,0,0,PI/2,true)}
+ else if(r<.5){add(gCn,M(pick([0xc0c6ce,0xd24a3a,0x3a7bd2]),{metalness:.6,roughness:.3}),0,0,0,0,0,PI/2,true);rr=.06}
+ else if(r<.72){add(gWr,M(pick([0xff6b9d,0xffd23f,0x9be564,0xf4f6f8]),{side:2,roughness:.6}),0,0,0,rnd(-.15,.15),0,rnd(-.15,.15),false);rr=.012}
+ else if(r<.88){add(gBg,M(0xf4f6f8,{transparent:true,opacity:.75,roughness:.5}),0,0,0,0,0,0,false).scale.set(1,.14,.85);rr=.03}
+ else{add(gCu,M(pick([0xf4f6f8,0xd8b98a])),0,0,0,0,0,0,true);rr=.065}
+ g.userData={r:rr,ph:rnd(0,6.28),spin:rnd(-.3,.3),vx:cur.x+rnd(-.05,.05),vz:cur.z+rnd(-.05,.05),vy:0,st:"f"};
+ g.rotation.y=rnd(0,6.28);return g}
+function addTrash(x,z,drop){const g=mkTrash();g.position.set(x,drop?rnd(2.5,5):.12,z);g.userData.st=drop?"d":"f";S.add(g);tr.push(g)}
+function spawnAround(n){for(let i=0;i<n;i++){const a=psi+rnd(-1.3,1.3),d=rnd(4,13);addTrash(root.position.x+Math.cos(a)*d,root.position.z-Math.sin(a)*d,true)}}
+// input
+const down=k=>{if(!k)return false;keys[k]=1;auto=false;ta.classList.remove("on");return true};
+el.addEventListener("keydown",ev=>{if(down(kmap[ev.key.toLowerCase()]))ev.preventDefault()});
+el.addEventListener("keyup",ev=>{const k=kmap[ev.key.toLowerCase()];if(k)keys[k]=0});
+el.addEventListener("blur",()=>{for(const k in keys)keys[k]=0});
+el.addEventListener("pointerdown",()=>el.focus({preventScroll:true}),true);
+document.querySelectorAll("#dp button").forEach(b=>{const k=b.dataset.k;b.addEventListener("pointerdown",ev=>{ev.stopPropagation();down(k)});["pointerup","pointerleave","pointercancel"].forEach(t=>b.addEventListener(t,()=>{keys[k]=0}))});
+// click water -> drop litter
+let cd=null;const ray=new THREE.Raycaster(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),-.1),ip=new THREE.Vector3();
+el.addEventListener("pointerdown",ev=>{cd=[ev.clientX,ev.clientY,performance.now()]});
+el.addEventListener("pointerup",ev=>{if(!cd||pts.size>1)return;const m=Math.hypot(ev.clientX-cd[0],ev.clientY-cd[1]),t=performance.now()-cd[2];cd=null;if(m>5||t>350)return;
+ const r=el.getBoundingClientRect();ray.setFromCamera({x:(ev.clientX-r.left)/r.width*2-1,y:-((ev.clientY-r.top)/r.height)*2+1},cam);
+ if(ray.ray.intersectPlane(pl,ip)){for(let i=0;i<3;i++)addTrash(ip.x+rnd(-.5,.5),ip.z+rnd(-.5,.5),true)}});
+document.getElementById("at").onclick=()=>spawnAround(10);
+document.getElementById("rb").onclick=()=>{root.position.set(0,0,0);psi=0;vel=0;root.rotation.y=0};
+document.getElementById("eb").onclick=()=>{for(let i=tr.length-1;i>=0;i--)if(tr[i].userData.st==="k"){bg.remove(tr[i]);tr.splice(i,1)}for(const k in hMap)delete hMap[k];binCount=0;full=false};
+tg2("cb",on=>{conv=on});tg2("ch",on=>{chase=on});
+spawnAround(16);
+function sim(dt){
+ simT+=dt;
+ // --- boat dynamics
+ const f=(keys.f?1:0)-(keys.b?1:0),t=(keys.l?1:0)-(keys.r?1:0);
+ vel+=(f*3.2-vel)*Math.min(1,dt*(f?1.4:.9));
+ const dpsi=t*(.35+Math.min(1,Math.abs(vel)/3)*.55)*dt;psi+=dpsi;if(chase)v.th-=dpsi;
+ root.rotation.y=psi;root.position.x+=Math.cos(psi)*vel*dt;root.position.z-=Math.sin(psi)*vel*dt;root.position.y=.012*Math.sin(simT*1.4);
+ root.updateMatrixWorld(true);
+ pr.rotation.x+=(.12+Math.abs(f)*.45)*(f<0?-1:1);ww.rotation.z-=.012+Math.abs(vel)*dt*1.1;
+ const k=Math.min(1,dt*8);T.x+=(root.position.x-T.x)*k;T.z+=(root.position.z-T.z)*k;
+ wm.position.x=root.position.x;wm.position.z=root.position.z;grid.position.x=Math.round(root.position.x/3)*3;grid.position.z=Math.round(root.position.z/3)*3;
+ // --- conveyor belt
+ if(conv&&!full)belt+=dt*BS;
+ cleats.forEach((m,i)=>{m.position.x=((i*.28-1.4+1.54-belt)%3.08+3.08)%3.08-1.54});
+ // --- litter
+ cur.x=.12*Math.cos(simT*.05);cur.z=.06*Math.sin(simT*.07);hz=0;
+ for(let i=tr.length-1;i>=0;i--){const it=tr[i],u=it.userData;
+  if(u.st==="d"){u.vy-=9*dt;it.position.y+=u.vy*dt;if(it.position.y<=.12){it.position.y=.12;u.vy=0;u.st="f"}continue}
+  if(u.st==="f"){hz++;
+   it.position.x+=u.vx*dt;it.position.z+=u.vz*dt;it.position.y=.12+Math.sin(simT*1.6+u.ph)*.02;it.rotation.y+=u.spin*dt;it.rotation.z=Math.sin(simT*1.2+u.ph)*.08;
+   if(Math.hypot(it.position.x-root.position.x,it.position.z-root.position.z)>75){S.remove(it);tr.splice(i,1);continue}
+   v1.copy(it.position);root.worldToLocal(v1);let ch=false;
+   for(const sd of[-1,1]){const dz=v1.z-sd*1.9;if(v1.x>-5.2&&v1.x<4.95&&Math.abs(dz)<.68){v1.z=sd*1.9+(dz<0?-.68:.68);ch=true}}
+   if(Math.abs(v1.z)<1.2&&v1.x>-5.2&&v1.x<4.2){v1.x=v1.x<0?-5.35:4.45;ch=true}
+   const open=conv&&!full&&e<.05;
+   if(v1.x<5.15&&v1.x>4.2&&Math.abs(v1.z)<1.2){
+    if(open){ // picked up by the scoop -> onto the belt
+     v2.copy(it.position);cv.worldToLocal(v2);const lx=Math.max(.9,Math.min(2.05,v2.x));
+     cv.add(it);u.st="b";u.lx=lx;u.z=Math.max(-1.1,Math.min(1.1,v2.z));it.rotation.set(0,rnd(0,6.28),0);continue}
+    else{v1.x=5.2;ch=true}}
+   if(ch){root.localToWorld(v1);it.position.x=v1.x;it.position.z=v1.z}
+   continue}
+  if(u.st==="b"){
+   if(conv&&!full)u.lx-=BS*dt;
+   u.z+=(Math.max(-.7,Math.min(.7,u.z))-u.z)*Math.min(1,dt*3);
+   const sy=u.lx>1.55?-(u.lx-1.55)*Math.tan(.2)+.03:.03;
+   it.position.set(u.lx,sy+u.r+.01,u.z);
+   if(u.lx<-1.55){ // top of belt -> drops into the net bin
+    it.getWorldPosition(v2);bg.worldToLocal(v2);bg.add(it);it.position.copy(v2);it.rotation.set(0,it.rotation.y,0);
+    u.st="x";u.vy=0;u.vx=-rnd(.35,.8);u.vz=rnd(-.3,.3);u.tx=rnd(-3,3)}
+   continue}
+  if(u.st==="x"){
+   u.vy-=9*dt;it.position.x=Math.max(1.0,Math.min(2.1,it.position.x+u.vx*dt));it.position.z=Math.max(-.92,Math.min(.92,it.position.z+u.vz*dt));it.position.y+=u.vy*dt;it.rotation.z+=u.tx*dt;
+   u.vx*=.96;
+   const key=Math.round((it.position.x-1.55)/.32)+"_"+Math.round(it.position.z/.32),rest=.3+(hMap[key]||0)+u.r;
+   if(it.position.y<=rest){it.position.y=rest;hMap[key]=(hMap[key]||0)+u.r*1.5+.02;u.st="k";it.rotation.z=rnd(-.2,.2);collected++;binCount++;if(binCount>=CAP)full=true}
+  }}
+ // --- HUD
+ hud.innerHTML="Collected  "+collected+"<br>Bin  "+Math.round(binCount/CAP*100)+"%"+(full?' <span class="f">FULL – empty bin</span>':"")+"<br>Litter on water  "+hz+"<br>Speed  "+Math.round(Math.abs(vel)/3.2*100)+"%"+(conv?"":" · conveyor off");
+}
+const tmp=new THREE.Vector3(),tc=document.getElementById("tri").getContext("2d");
+function triad(){tc.clearRect(0,0,140,140);[["X",0xff3b30,[1,0,0]],["Y",0x2fa36b,[0,1,0]],["Z",0x2a6fd6,[0,0,1]]].forEach(a=>{const d=new THREE.Vector3(...a[2]).transformDirection(cam.matrixWorldInverse);
+ tc.strokeStyle=tc.fillStyle="#"+a[1].toString(16).padStart(6,"0");tc.lineWidth=3;tc.beginPath();tc.moveTo(70,70);tc.lineTo(70+d.x*46,70-d.y*46);tc.stroke();tc.font="bold 18px sans-serif";tc.fillText(a[0],70+d.x*56-5,70-d.y*56+6)})}
+(function loop(){requestAnimationFrame(loop);
+ const nw=performance.now(),dt=Math.min(.05,(nw-lastT)/1000);lastT=nw;sim(dt);if(auto)v.th+=.0025;e+=(eT-e)*.08;
+ gs.forEach((o,i)=>{o.g.position.copy(o.off).multiplyScalar(e);const p=trace[i].geometry.attributes.position;p.setXYZ(0,o.an.x,o.an.y,o.an.z);p.setXYZ(1,o.an.x+o.g.position.x,o.an.y+o.g.position.y,o.an.z+o.g.position.z);p.needsUpdate=true;trace[i].computeLineDistances();trace[i].visible=e>.02&&o.g.visible&&o.off.lengthSq()>0});
+ const di=v.di*(1+.35*e);
+ cam.position.set(T.x+di*Math.sin(v.ph)*Math.cos(v.th),T.y+di*Math.cos(v.ph),T.z+di*Math.sin(v.ph)*Math.sin(v.th));cam.lookAt(T);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert?.();
+ R.render(S,cam);triad();
+ const w=el.clientWidth,h=el.clientHeight;
+ lbs.forEach(l=>{if(!showL||l.gi<0||!gs[l.gi].g.visible){l.d.style.display="none";return}tmp.copy(l.p).add(gs[l.gi].g.position);root.localToWorld(tmp);tmp.project(cam);l.d.style.display="block";l.d.style.left=((tmp.x+1)/2*w)+"px";l.d.style.top=((1-tmp.y)/2*h)+"px"})})();
+</script></body></html>
